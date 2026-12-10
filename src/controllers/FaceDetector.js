@@ -28,7 +28,7 @@ export class FaceDetector {
     const detectorConfig = {
       maxFaces,
       runtime: "mediapipe",
-      solutionPath: "node_modules/@mediapipe/face_detection",
+      solutionPath: "https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1646425229",
     };
 
     const detector = await faceDetection.createDetector(model, detectorConfig);
@@ -65,11 +65,14 @@ export class FaceDetector {
       throw new Error("Face detector not initialized");
     }
 
-    this.detect(media).then(callback);
-
-    if (this.enabled) {
-      window.requestAnimationFrame(this.subscribe.bind(this, media, callback));
-    }
+    this.detect(media).then((faces) => {
+      if (!this.enabled) return;
+      callback(faces);
+      if (this.enabled) window.requestAnimationFrame(this.subscribe.bind(this, media, callback));
+    }).catch((error) => {
+      this.enabled = false;
+      console.error("Face detection failed:", error);
+    });
 
     return this;
   }
