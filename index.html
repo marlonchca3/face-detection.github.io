@@ -27,6 +27,8 @@
       <sidebar class="bg-white sm:w-1/3 p-4 sm:p-8 flex flex-col">
         <header class="border-b border-gray-200 py-6">
           <h1 class="text-lg text-gray-900">🙈 Platzi Lab: Face detection</h1>
+          <p class="text-xs text-gray-500">Detector v1.2 · TFJS / MediaPipe</p>
+          <p id="startup-error" role="alert" class="text-sm text-red-600"></p>
         </header>
         <section>
           <div x-data="{ open: false }" class="border-b border-gray-200 py-6">
@@ -104,6 +106,14 @@
       </sidebar>
     </main>
 
+    <script>
+      window.addEventListener("error", function (event) {
+        if (event.message) document.getElementById("startup-error").textContent = event.message;
+      });
+      window.addEventListener("unhandledrejection", function (event) {
+        document.getElementById("startup-error").textContent = String(event.reason);
+      });
+    </script>
     <script type="module" src="/main.js"></script>
   </body>
 </html>
