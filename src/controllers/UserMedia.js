@@ -63,21 +63,13 @@ export class UserMedia {
    */
   async init() {
     if (this.options.type === "image") {
-      this.media.src = this.options.src;
-      this.media.onload = () => {
-        this.canvas.width = this.media.width;
-        this.canvas.height = this.media.height;
-
-        if (
-          this.media.width !== this.media.naturalWidth ||
-          this.media.height !== this.media.naturalHeight
-        ) {
-          console.warn(
-            "Heads up: image is scaled. This may affect the face detecting results"
-          );
-        }
-      };
-
+      await new Promise((resolve, reject) => {
+        this.media.onload = resolve;
+        this.media.onerror = () => reject(new Error("Image could not be loaded"));
+        this.media.src = this.options.src;
+      });
+      this.canvas.width = this.media.naturalWidth;
+      this.canvas.height = this.media.naturalHeight;
       return this.media;
     }
 
