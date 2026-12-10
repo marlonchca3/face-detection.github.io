@@ -1,5 +1,5 @@
 import "@mediapipe/face_detection";
-import "@tensorflow/tfjs-core";
+import * as tf from "@tensorflow/tfjs-core";
 // Register WebGL backend.
 import "@tensorflow/tfjs-backend-webgl";
 import * as faceDetection from "@tensorflow-models/face-detection";
@@ -31,8 +31,21 @@ export class FaceDetector {
       solutionPath: "https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1646425229",
     };
 
-    const detector = await faceDetection.createDetector(model, detectorConfig);
-    this.detector = detector;
+    // Prefer the TFJS runtime: no MediaPipe WASM loader is needed.
+    try {
+      await tf.setBackend("webgl");
+      await tf.ready();
+      this.detector = await faceDetection.createDetector(model, {
+        runtime: "tfjs", modelType: "full", maxFaces,
+      });
+      this.runtime = "tfjs";
+    } catch (error) {
+      console.warn("TFJS initialization failed; trying MediaPipe", error);
+      this.detector = await faceDetection.createDetector(model, detectorConfig);
+      this.runtime = "mediapipe";
+    }
+    this.fallbackConfig = detectorConfig;
+    this.model = model;
 
     return this;
   }
@@ -50,7 +63,17 @@ export class FaceDetector {
     logger.log("Detecting faces...");
     const estimationConfig = { flipHorizontal: false };
 
-    const faces = await this.detector.estimateFaces(media, estimationConfig);
+    let faces;
+    try {
+      faces = await this.detector.estimateFaces(media, estimationConfig);
+    } catch (error) {
+      if (this.runtime !== "tfjs") throw error;
+      console.warn("TFJS inference failed; trying MediaPipe", error);
+      this.detector.dispose();
+      this.detector = await faceDetection.createDetector(this.model, this.fallbackConfig);
+      this.runtime = "mediapipe";
+      faces = await this.detector.estimateFaces(media, estimationConfig);
+    }
     logger.log(`Found ${faces.length} faces`);
 
     return faces;
