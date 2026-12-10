@@ -1,47 +1,23 @@
-import "./src/plugins";
-
-import { FaceDetector } from "./src/controllers/FaceDetector";
-import { UserMedia } from "./src/controllers/UserMedia";
-import { FaceFilters } from "./src/controllers/FaceFilters";
-
-import { options, filters } from "./src/filters";
-
-// Set up the user media
-const userMedia = new UserMedia(document.querySelector(".js-media-container"), {
-  type: "image",
-  src: "platzi.jpg",
-  onCanvasCreated: (canvas) => {
-    canvas.className = "absolute top-0 left-0 w-full h-full";
-    return canvas;
-  },
-});
-
-const faceDetector = new FaceDetector();
-
-// Set up options/ filters
-const faceFilters = new FaceFilters(userMedia.getCanvas(), [
-  ...options,
-  ...filters,
-]);
-
-// Start the app
-async function app() {
-  const [media, _] = await Promise.all([userMedia.init(), faceDetector.init()]);
-
-  const faces = await faceDetector.detect(media);
-  const render = () => faceFilters.render(faces);
-  [...options, ...filters].forEach((option) => {
-    option.element.addEventListener("change", render);
-  });
-  render();
-  status.textContent = faces.length ? `${faces.length} face(s) detected. Select an option.` : "No faces detected in this image.";
-}
-const status = document.createElement("p");
-status.className = "text-sm text-gray-600 py-3";
-status.setAttribute("role", "status");
-status.textContent = "Loading face detection model...";
-document.querySelector("sidebar header").appendChild(status);
-app().catch((error) => {
-  console.error(error);
-  status.textContent = "Face detection failed: " + error.message;
-});
+const $=id=>document.getElementById(id);
+const canvas=$("chart"),ctx=canvas.getContext("2d",{willReadFrequently:true});
+let img=null,roi=null,start=null,marks=[];
+function paint(){ctx.clearRect(0,0,canvas.width,canvas.height);if(!img)return;ctx.drawImage(img,0,0,canvas.width,canvas.height);if(roi){ctx.strokeStyle="#38bdf8";ctx.lineWidth=2;ctx.strokeRect(roi.x,roi.y,roi.w,roi.h);}for(const m of marks){ctx.strokeStyle=m.color;ctx.lineWidth=2;ctx.strokeRect(m.x,m.y,m.w,m.h);}}
+function clearResult(){marks=[];$("bias").textContent="Sin análisis";$("detail").textContent="Pulsa Analizar para calcular un nuevo escenario.";$("patterns").replaceChildren();$("quality").textContent="—";}
+$("file").addEventListener("change",()=>{const file=$("file").files[0];if(!file)return;const url=URL.createObjectURL(file),pic=new Image();pic.onload=()=>{URL.revokeObjectURL(url);img=pic;const scale=Math.min(1,1600/pic.width,1200/pic.height);canvas.width=Math.round(pic.width*scale);canvas.height=Math.round(pic.height*scale);roi=null;clearResult();paint();$("analyze").disabled=true;$("status").textContent="Selecciona el área de velas arrastrando el mouse.";};pic.onerror=()=>{URL.revokeObjectURL(url);$("status").textContent="No se pudo abrir la imagen.";};pic.src=url;});
+function pos(e){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(canvas.width,(e.clientX-r.left)*canvas.width/r.width)),y:Math.max(0,Math.min(canvas.height,(e.clientY-r.top)*canvas.height/r.height))};}
+canvas.addEventListener("pointerdown",e=>{if(!img)return;start=pos(e);canvas.setPointerCapture(e.pointerId);clearResult();});
+canvas.addEventListener("pointermove",e=>{if(!start)return;const p=pos(e);roi={x:Math.floor(Math.min(start.x,p.x)),y:Math.floor(Math.min(start.y,p.y)),w:Math.floor(Math.abs(start.x-p.x)),h:Math.floor(Math.abs(start.y-p.y))};paint();});
+canvas.addEventListener("pointerup",()=>{start=null;$("analyze").disabled=!(roi&&roi.w>=80&&roi.h>=40);$("status").textContent=$("analyze").disabled?"Selecciona un área mayor.":"Área seleccionada. Lista para analizar.";});
+canvas.addEventListener("pointercancel",()=>{start=null;});
+$("reset").onclick=()=>{roi=null;clearResult();paint();$("analyze").disabled=true;};
+$("tf").onchange=()=>{clearResult();paint();};
+function median(a){const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]||0;}
+function extract(){const {x,y,w,h}=roi;ctx.drawImage(img,0,0,canvas.width,canvas.height);const d=ctx.getImageData(x,y,w,h).data;const cols=[];for(let i=0;i<w;i++){let g=0,r=0,top=h,bottom=-1;for(let j=0;j<h;j++){const k=4*(j*w+i),R=d[k],G=d[k+1],B=d[k+2];const green=G>65&&G-R>25&&G>B*0.85&&G>R*1.25;const red=R>75&&R-G>30&&R>B*1.2;if(green||red){if(green)g++;else r++;top=Math.min(top,j);bottom=j;}}cols.push({g,r,top,bottom});}
+const groups=[];let a=null;for(let i=0;i<=w;i++){const c=cols[i];const sign=c&&Math.max(c.g,c.r)>=3&&Math.min(c.g,c.r)<Math.max(c.g,c.r)*0.35?(c.g>c.r?1:-1):0;if(a&&a.sign!==sign){groups.push(a);a=null;}if(sign){if(!a)a={x:i,end:i,sign,top:c.top,bottom:c.bottom};else{a.end=i;a.top=Math.min(a.top,c.top);a.bottom=Math.max(a.bottom,c.bottom);}}}
+const candidates=groups.filter(c=>c.end-c.x+1>=2&&c.bottom-c.top>=2&&c.end-c.x+1<Math.max(12,w/12)&&c.bottom-c.top<h*.65);const mw=median(candidates.map(c=>c.end-c.x+1));return candidates.filter(c=>c.end-c.x+1>=Math.max(2,mw*.45)&&c.end-c.x+1<=mw*2.5).map(c=>({...c,center:(c.x+c.end)/2,mid:-(c.top+c.bottom)/2,close:-(c.sign>0?c.top:c.bottom)}));}
+function showPatterns(a){$("patterns").replaceChildren(...a.map(s=>{const li=document.createElement("li");li.textContent=s;return li;}));}
+$("analyze").onclick=()=>{if(!roi)return;clearResult();try{const all=extract(),n=Math.round(60/Number($("tf").value)),c=all.slice(-Math.max(n*3,24));const gaps=c.slice(1).map((v,i)=>v.center-c[i].center),spacing=median(gaps),regular=gaps.length?gaps.filter(v=>v>=spacing*.55&&v<=spacing*1.6).length/gaps.length:0;const coverage=c.length?c[c.length-1].center-c[0].center:0;marks=c.map(v=>({x:roi.x+v.x,y:roi.y+v.top,w:v.end-v.x+1,h:v.bottom-v.top+1,color:v.sign>0?"#5eead4":"#fb7185"}));paint();$("quality").textContent=all.length+" cuerpos candidatos; regularidad de separación "+Math.round(regular*100)+"% (no es precisión del modelo).";if(c.length<Math.max(16,n*2)||regular<.65||spacing<3||coverage<roi.w*.35||roi.w-c[c.length-1].center>spacing*4){$("bias").textContent="Lectura insuficiente";$("detail").textContent="No hay suficientes velas distinguibles o están mal espaciadas. Recorta solo el gráfico, aumenta el zoom y elimina dibujos de color rojo/verde.";$("status").textContent="Sin escenario: calidad insuficiente.";return;}
+const recent=c.slice(-n),prev=c.slice(-2*n,-n),avg=a=>a.reduce((s,v)=>s+v.mid,0)/a.length,range=Math.max(...c.map(v=>v.mid))-Math.min(...c.map(v=>v.mid)),body=median(c.map(v=>v.bottom-v.top)),threshold=Math.max(body*1.5,range*.12,3),delta=avg(recent)-avg(prev),momentum=recent[recent.length-1].close-recent[0].close;const green=recent.filter(v=>v.sign>0).length/recent.length;let score=0;const patterns=[];if(delta>threshold){score++;patterns.push("Desplazamiento alcista entre ventanas.");}else if(delta< -threshold){score--;patterns.push("Desplazamiento bajista entre ventanas.");}else patterns.push("Desplazamiento lateral o débil.");if(momentum>threshold){score++;patterns.push("Impulso reciente ascendente.");}else if(momentum< -threshold){score--;patterns.push("Impulso reciente descendente.");}if(green>=.67){score++;patterns.push("Predominio de cuerpos verdes.");}else if(green<=.33){score--;patterns.push("Predominio de cuerpos rojos.");}
+const highs=[],lows=[];for(let i=2;i<c.length-2;i++){const v=c[i].mid,neighbors=[c[i-2].mid,c[i-1].mid,c[i+1].mid,c[i+2].mid];if(neighbors.every(x=>v>x))highs.push(c[i]);if(neighbors.every(x=>v<x))lows.push(c[i]);}if(highs.length>=2&&lows.length>=2){const a=highs.slice(-2),b=lows.slice(-2);if(a[1].mid>a[0].mid+body*.4&&b[1].mid>b[0].mid+body*.4){score++;patterns.push("Máximos y mínimos visuales ascendentes.");}else if(a[1].mid<a[0].mid-body*.4&&b[1].mid<b[0].mid-body*.4){score--;patterns.push("Máximos y mínimos visuales descendentes.");}}
+for(const [p,name] of [[highs,"Posible doble techo"],[lows,"Posible doble suelo"]]){if(p.length>=2){const a=p[p.length-2],b=p[p.length-1];if(b.center-a.center>=spacing*4&&Math.abs(a.mid-b.mid)<Math.max(body,range*.06)){patterns.push(name+" (sin confirmación de ruptura).");}}}
+$("bias").textContent=score>=2?"Sesgo alcista":score<=-2?"Sesgo bajista":"Neutral / no concluyente";$("bias").style.color=score>=2?"#5eead4":score<=-2?"#fb7185":"#e5edf8";$("detail").textContent="Horizonte solicitado: "+n+" velas ("+60+" minutos). Escenario de continuidad basado únicamente en la estructura visible. Una ruptura contraria invalida el escenario; no se estima precio futuro ni probabilidad." ;showPatterns(patterns);$("status").textContent="Análisis completado. Comprueba que las marcas coinciden con las velas reales."; }catch(e){$("status").textContent="Error al analizar: "+e.message;paint();}};
