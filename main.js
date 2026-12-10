@@ -28,6 +28,20 @@ const faceFilters = new FaceFilters(userMedia.getCanvas(), [
 async function app() {
   const [media, _] = await Promise.all([userMedia.init(), faceDetector.init()]);
 
-  faceDetector.subscribe(media, faceFilters.render.bind(faceFilters));
+  const faces = await faceDetector.detect(media);
+  const render = () => faceFilters.render(faces);
+  [...options, ...filters].forEach((option) => {
+    option.element.addEventListener("change", render);
+  });
+  render();
+  status.textContent = faces.length ? `${faces.length} face(s) detected. Select an option.` : "No faces detected in this image.";
 }
-app();
+const status = document.createElement("p");
+status.className = "text-sm text-gray-600 py-3";
+status.setAttribute("role", "status");
+status.textContent = "Loading face detection model...";
+document.querySelector("sidebar header").appendChild(status);
+app().catch((error) => {
+  console.error(error);
+  status.textContent = "Face detection failed: " + error.message;
+});
